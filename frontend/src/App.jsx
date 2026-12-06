@@ -1,58 +1,68 @@
-// One place for all backend calls, with readable errors.
-// Empty in development (Vite proxies /admin to localhost:8000). In production set VITE_API_URL to the backend address.
-const BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+import { useEffect, useState, useCallback } from "react";
+import { call, download as dl } from "./api.js";
+import Header from "./Header.jsx";
+import Sidebar from "./Sidebar.jsx";
+import Home from "./Home.jsx";
+import ServicePage from "./ServicePage.jsx";
 
-export async function call(token, path, opts = {}) {
-  let r;
-  try { r = await fetch(BASE + path, { ...opts, headers: { "X-Admin-Token": token } }); }
-  catch { throw new Error("Cannot reach the backend. Start it with: uvicorn app.main:app --reload"); }
-  if (r.status === 401) throw new Error("Admin token rejected. Use the ADMIN_TOKEN from backend/.env");
-  const text = await r.text();
-  let data = null; try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
-  if (!r.ok) throw new Error(data?.detail || (r.status >= 500
-    ? "Backend is not responding. Check that it is running on port 8000." : r.statusText));
-  return data;
-}
-export const STATUS_LABEL = { pending: "Pending", in_progress: "In progress", completed: "Completed",
-  partial: "Partial", canceled: "Canceled", error: "Error" };
+history.replaceState(null, "", location.pathname + location.search); // a page refresh always lands on Home
+const parse = () => { const m = location.hash.match(/^#\/service\/(\d+)/); return m ? { page: "service", id: m[1] } : { page: "home" }; };
 
-// All times are shown in Indian Standard Time, whatever timezone the browser is in.
-const TZ = "Asia/Kolkata";
-const dmy = (x) => x.toLocaleDateString("en-GB", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "2-digit" }); // dd/mm/yy
-const dayKey = (x) => x.toLocaleDateString("en-CA", { timeZone: TZ });
-export const istHour = () => Number(new Date().toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hour12: false })) % 24;
-export const fmtIST = (d) => {
-  if (!d) return "-";
-  const x = new Date(d);
-  const time = x.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
-  if (dayKey(x) === dayKey(new Date())) return time;
-  return `${dmy(x)}, ${time}`;
-};
+export default function App() {
+  const [token, setToken] = useState(sessionStorage.getItem("tok") || "");
+  const [role, setRole] = useState("");
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme || "light");
+  const [route, setRoute] = useState(parse());
+  const [catalog, setCatalog] = useState([]);
+  const [overview, setOverview] = useState({});
+  const [orders, setOrders] = useState([]);
+  const [err, setErr] = useState("");
+  const [drawer, setDrawer] = useState(false);
 
-// Whole-number progress; rounds down so an unfinished order never reads 100%.
-export const pct = (o) => (o.quantity > 0 ? Math.max(0, Math.min(100, Math.floor((o.delivered / o.quantity) * 100))) : 0);
+  useEffect(() => { const f = () => { setRoute(parse()); setDrawer(false); }; addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
 
-// Always includes the date (used for the Created column), e.g. "13/11/26, 3:02:55 PM".
-export const fmtFullIST = (d) => {
-  if (!d) return "-";
-  const x = new Date(d);
-  const time = x.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
-  return `${dmy(x)}, ${time}`;
-};
+  const request = useCallback((path, opts) => call(token, path, opts), [token]);
+  const download = useCallback((path, name) => dl(token, path, name), [token]);
+  const refresh = useCallback(async () => {
+    if (!token) return;
+    try {
+      const [me, c, o, l] = await Promise.all([request("/admin/me"), request("/admin/catalog"), request("/admin/overview"), request("/admin/orders?limit=500")]);
+      setRole(me.role); setCatalog(c); setOverview(o.services); setOrders(l); setErr("");
+    } catch (e) { setErr(e.message); setRole(""); }
+  }, [token, request]);
+  useEffect(() => { refresh(); const t = setInterval(refresh, 5000); return () => clearInterval(t); }, [refresh]);
 
-// IST calendar day of a timestamp, as "YYYY-MM-DD" (used by the date filters).
-export const istDay = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
+  const saveToken = (v) => { setToken(v); sessionStorage.setItem("tok", v); if (!v) { setRole(""); setCatalog([]); setOrders([]); setOverview({}); } };
+  const toggleTheme = () => { const n = theme === "dark" ? "light" : "dark"; setTheme(n); document.documentElement.dataset.theme = n; localStorage.setItem("theme", n); };
 
-// Downloads a file from the backend (needs the token header, so a plain link will not do).
-export async function download(token, path, filename) {
-  let r;
-  try { r = await fetch(BASE + path, { headers: { "X-Admin-Token": token } }); }
-  catch { throw new Error("Cannot reach the backend."); }
-  if (!r.ok) {
-    let msg = r.statusText; try { msg = (await r.json()).detail || msg; } catch { /* not JSON */ }
-    throw new Error(msg);
-  }
-  const url = URL.createObjectURL(await r.blob());
-  const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-  URL.revokeObjectURL(url);
+  const createOrder = async (service_id, link, quantity) => {
+    const f = new FormData(); f.append("service_id", service_id); f.append("link", link); f.append("quantity", quantity);
+    const o = await request("/admin/create_order", { method: "POST", body: f }); await refresh(); return o;
+  };
+  const terminate = async (id) => { await request(`/admin/delete_order/${id}/terminate`, { method: "POST" }); await refresh(); };
+
+  const services = catalog.flatMap((n) => n.services.map((s) => ({ ...s, network: n.name })));
+  const current = route.page === "service" ? services.find((s) => s.id === route.id) : null;
+
+  return (
+    <>
+      <Header theme={theme} toggleTheme={toggleTheme} role={role} onMenu={() => setDrawer(true)} onLogout={() => saveToken("")} />
+      <div className="shell">
+        <Sidebar catalog={catalog} overview={overview} route={route} token={token} setToken={saveToken}
+          connected={!!token && !err} open={drawer} close={() => setDrawer(false)} />
+        <main>
+          {!token ? <div className="notice"><h2>Enter your access token</h2><p>Add your token in the sidebar. Admins use <code>ADMIN_TOKEN</code>, superadmins use <code>SUPERADMIN_TOKEN</code> from <code>backend/.env</code>.</p></div> : (
+            <>
+              {err && <div className="notice bad" role="alert">{err}</div>}
+              {route.page === "home" && <Home catalog={catalog} overview={overview} orders={orders} />}
+              {route.page === "service" && (current
+                ? <ServicePage key={current.id} service={current} orders={orders.filter((o) => o.service_id === current.id)}
+                    role={role} request={request} download={download} onCreate={createOrder} onTerminate={terminate} onConfigSaved={refresh} />
+                : !err && <div className="notice"><h2>Service not found</h2><p>No service has the ID {route.id}. <a href="#/">Back to home</a></p></div>)}
+            </>
+          )}
+        </main>
+      </div>
+    </>
+  );
 }
