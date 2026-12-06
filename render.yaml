@@ -1,0 +1,44 @@
+# Render Blueprint: database + backend API + dashboard.
+# Free plans are for testing: the free web service sleeps after 15 min idle, and the free database expires after 30 days.
+databases:
+  - name: tesky-db
+    plan: free
+    databaseName: tesky
+    user: tesky
+
+services:
+  - type: web
+    name: tesky-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tesky-db
+          property: connectionString
+      - key: PANEL_API_KEY        # the key you enter in PerfectPanel (Render generates it; read it in the dashboard)
+        generateValue: true
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: SUPERADMIN_TOKEN
+        generateValue: true
+      - key: PANEL_CURRENCY
+        value: USD
+      - key: PROVIDER_BALANCE
+        value: "999999"
+      - key: ALLOWED_ORIGINS      # set to your dashboard address after the dashboard is created
+        sync: false
+
+  - type: web
+    name: tesky-dashboard
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL         # set to your backend address after the backend is created
+        sync: false
