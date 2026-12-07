@@ -149,13 +149,34 @@ def handle_panel(d: dict, header_key: str = ""):
     if act == "cancel": return panel_cancel(d)
     return {"error": "Unknown action"}
 
+plog = logging.getLogger("uvicorn.error")  # shows up in the host's log screen
+
+# The same handler answers every common spelling of the address (with/without trailing slash, /api/v1), so a small
+# difference in what the panel calls cannot turn into "not found".
 @app.post("/api/v2")
+@app.post("/api/v2/")
+@app.post("/api/v1")
+@app.post("/api/v1/")
 async def panel_api(request: Request, x_api_key: str = Header("")):
-    """Accepts form-encoded (PerfectPanel default) or JSON bodies."""
+    """Accepts form-encoded (PerfectPanel default) or JSON bodies; query-string values are accepted too."""
     try:
-        d = dict(await request.json()) if "json" in request.headers.get("content-type", "") else dict(await request.form())
-    except Exception: return {"error": "Invalid request body"}
+        body = dict(await request.json()) if "json" in request.headers.get("content-type", "") else dict(await request.form())
+        d = {**dict(request.query_params), **body}
+    except Exception:
+        plog.warning("panel request: unreadable body, content-type=%s", request.headers.get("content-type"))
+        return {"error": "Invalid request body"}
+    key_ok = same(str(d.get("key") or x_api_key), PANEL_API_KEY)   # logged as ok / WRONG, never the key itself
+    plog.info("panel request: path=%s action=%s service=%s order=%s key=%s fields=%s ua=%s", request.url.path, d.get("action"), d.get("service"),
+              d.get("order") or d.get("orders"), "ok" if key_ok else "WRONG-or-missing", sorted(d), request.headers.get("user-agent", "-")[:60])
     return await run_in_threadpool(handle_panel, d, x_api_key)
+
+@app.get("/api/v2")
+@app.get("/api/v2/")
+@app.get("/api/v1")
+@app.get("/api/v1/")
+def panel_info():
+    """A browser or a probe using GET gets a clear answer instead of an error page."""
+    return {"error": "Send a POST request with key and action (balance, services, add, status, cancel)"}
 
 # ---- Admin API ----
 def iso(d):
