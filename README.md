@@ -53,11 +53,3 @@ Add a `Provider` subclass in `backend/app/providers.py` and register it as `(net
 4. Read `PANEL_API_KEY`, `ADMIN_TOKEN` and `SUPERADMIN_TOKEN` from `tesky-api` > Environment.
 5. Check: `curl.exe -X POST https://YOUR-API.onrender.com/api/v2 -d "key=YOUR_KEY" -d "action=balance"`
 6. PerfectPanel provider API URL: `https://YOUR-API.onrender.com/api/v2`
-
-
-
-
-git status
-git add .
-git commit -m "Updated Python practice solutions"
-git push

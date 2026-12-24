@@ -70,7 +70,7 @@ export default function Home({ catalog, overview, orders }) {
           sub={total ? `Across ${svcCount} ${svcCount === 1 ? "service" : "services"}, since your first order` : "No orders yet"} />
         <Stat label="Completed" n={doneCount} tone="ok" icon={ICON.done} sub={`${rate}% of all orders`} />
         <Stat label="Running now" n={running} tone="run" icon={ICON.run} sub={running ? "Updating live" : "Nothing in progress"} />
-        <Stat label="Units delivered" n={unitsDone} tone="acc" icon={ICON.units} sub={`across Panel.`} />
+        <Stat label="Units delivered" n={unitsDone} tone="acc" icon={ICON.units} sub={`across Panel`} />
       </div>
 
       <h2 className="h2">Top Services</h2>
