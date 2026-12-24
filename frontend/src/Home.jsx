@@ -97,7 +97,13 @@ export default function Home({ catalog, overview, orders }) {
         {orders.length === 0 ? <div className="empty">No orders yet.</div> : (
           <table><thead><tr><th>Order</th><th>Service</th><th>Link</th><th>Status</th><th>Progress</th></tr></thead>
             <tbody>{orders.slice(0, 10).map((o) => (
-              <tr key={o.id}><td>#{o.id}</td><td>{o.service_id}</td><td className="link">{o.link}</td><td><Badge s={o.status} /></td><td>{pct(o)}% · {o.delivered}/{o.quantity}</td></tr>
+              <tr key={o.id}>
+                <td style={{ textAlign: "center" }}>#{o.id}</td>
+                <td style={{ textAlign: "center" }}>{o.service_id}</td>
+                <td className="link" style={{ textAlign: "center" }}>{o.link}</td>
+                <td style={{ textAlign: "center" }}><Badge s={o.status} /></td>
+                <td style={{ textAlign: "center" }}>{pct(o)}% · {o.delivered}/{o.quantity}</td>
+              </tr>
             ))}</tbody></table>)}
       </div>
     </div>
