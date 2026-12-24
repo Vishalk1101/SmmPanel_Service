@@ -54,4 +54,10 @@ Add a `Provider` subclass in `backend/app/providers.py` and register it as `(net
 5. Check: `curl.exe -X POST https://YOUR-API.onrender.com/api/v2 -d "key=YOUR_KEY" -d "action=balance"`
 6. PerfectPanel provider API URL: `https://YOUR-API.onrender.com/api/v2`
 
-Free plans: the API sleeps after 15 minutes idle (about a minute to wake) and the free database expires after 30 days. Use paid plans for real use.
+
+
+
+git status
+git add .
+git commit -m "Updated Python practice solutions"
+git push
