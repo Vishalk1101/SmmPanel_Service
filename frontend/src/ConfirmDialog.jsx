@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 // In-page confirmation dialog. Esc or a click outside cancels; Tab stays inside the dialog.
-export default function ConfirmDialog({ title, children, confirmLabel = "Confirm", busyLabel = "Working...", danger, busy, error, onConfirm, onCancel }) {
+export default function ConfirmDialog({ title, children, confirmLabel = "Confirm", cancelLabel = "Keep running", busyLabel = "Working...", danger, busy, error, onConfirm, onCancel }) {
   const cancelRef = useRef(null), boxRef = useRef(null);
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export default function ConfirmDialog({ title, children, confirmLabel = "Confirm
         <div className="modal-body">{children}</div>
         {error && <div className="inline bad" role="alert">{error}</div>}
         <div className="modal-actions">
-          <button className="btn-plain" ref={cancelRef} onClick={onCancel} disabled={busy}>Keep running</button>
+          <button className="btn-plain" ref={cancelRef} onClick={onCancel} disabled={busy}>{cancelLabel}</button>
           <button className={danger ? "btn-danger" : "primary"} onClick={onConfirm} disabled={busy}>{busy ? busyLabel : confirmLabel}</button>
         </div>
       </div>
