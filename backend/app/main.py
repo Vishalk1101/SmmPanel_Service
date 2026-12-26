@@ -6,15 +6,18 @@ from fastapi import FastAPI, Depends, Header, HTTPException, Form, Request, Resp
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, func, or_
-from .config import PANEL_API_KEY, ADMIN_TOKEN, SUPERADMIN_TOKEN, PANEL_CURRENCY, PROVIDER_BALANCE, ALLOWED_ORIGINS
+from .config import PANEL_API_KEY, PANEL_CURRENCY, PROVIDER_BALANCE, ALLOWED_ORIGINS, EMAIL_PROVIDER, SETUP_CODE, MFA_ENABLED
 from .db import init_db, SessionLocal, Order, ServiceConfig, Setting, get_limits, now
 from .security import hash_secret, verify_secret
 from .providers import get_provider, NETWORKS, SERVICES
+from .auth import router as auth_router, current_user
 from .worker import start_workers, send_update, PANEL_STATUS, TERMINAL
 
 @asynccontextmanager
 async def lifespan(app):
     init_db(); tasks = start_workers()
+    if MFA_ENABLED and EMAIL_PROVIDER == "console": plog.warning("EMAIL_PROVIDER=console: sign-in codes are only written to this log. Set brevo or resend for real use.")
+    if not SETUP_CODE: plog.warning("SETUP_CODE is not set: the first superadmin cannot be created until it is.")
     yield
     for t in tasks: t.cancel()
 
@@ -22,18 +25,16 @@ DB_INT_MAX = 2_147_483_647          # database INTEGER ceiling
 
 app = FastAPI(title="Tesky SMM Services", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+app.include_router(auth_router)
 
 @app.get("/")
 def health(): return {"service": "Tesky SMM Services", "status": "ok"}  # used by the host's health check
 
 def same(a: str, b: str) -> bool: return hmac.compare_digest(a.encode(), b.encode())
-def role_of(token: str):
-    if SUPERADMIN_TOKEN and same(token, SUPERADMIN_TOKEN): return "superadmin"
-    if same(token, ADMIN_TOKEN): return "admin"
-def admin(x_admin_token: str = Header("")):
-    role = role_of(x_admin_token)
-    if not role: raise HTTPException(401, "Invalid admin token")
-    return role
+def admin(user: dict = Depends(current_user)):
+    """Any signed-in admin or superadmin (not while a forced password change is pending). Returns the role."""
+    if user["must_change"]: raise HTTPException(403, "You must change your password first")
+    return user["role"]
 def superadmin(role: str = Depends(admin)):
     if role != "superadmin": raise HTTPException(403, "Superadmin access required")
     return role

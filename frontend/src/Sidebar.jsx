@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 const Icon = {
   instagram: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="1" fill="currentColor" /></svg>,
@@ -6,8 +6,11 @@ const Icon = {
   youtube: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="2.5" y="5.5" width="19" height="13" rx="4" /><path d="m10 9.2 5 2.8-5 2.8z" fill="currentColor" /></svg>,
 };
 
-export default function Sidebar({ catalog, overview, route, token, setToken, connected, open, close }) {
-  const [openNet, setOpenNet] = useState({});
+export default function Sidebar({ catalog, overview, route, user, open, close }) {
+  const [openNet, setOpenNet] = useState({});  // all networks start closed
+  // Opening a service (e.g. from a Home card) expands its network. Closing it by hand still works.
+  const netKey = catalog.find((n) => n.services.some((s) => s.id === route.id))?.key;
+  useEffect(() => { if (netKey) setOpenNet((o) => ({ ...o, [netKey]: true })); }, [netKey, route.id]);
   const running = (id) => overview[id]?.statuses?.in_progress || 0;
   return (
     <>
@@ -39,9 +42,7 @@ export default function Sidebar({ catalog, overview, route, token, setToken, con
           ))}
         </nav>
         <div className="foot">
-          <label className="tok"><span><i className={"dot" + (connected ? " ok" : "")} />{connected ? "Connected" : "Not connected"}</span>
-            <input type="password" placeholder="Admin token" value={token} onChange={(e) => setToken(e.target.value)} />
-          </label>
+          <div className="tok"><span><i className="dot ok" />Signed in</span><small>{user?.email}</small></div>
         </div>
       </aside>
     </>

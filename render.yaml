@@ -22,10 +22,11 @@ services:
           property: connectionString
       - key: PANEL_API_KEY        # the key you enter in PerfectPanel (Render generates it; read it in the dashboard)
         generateValue: true
-      - key: ADMIN_TOKEN
+      - key: SETUP_CODE           # needed once, to create the first superadmin account (read it in the dashboard)
         generateValue: true
-      - key: SUPERADMIN_TOKEN
-        generateValue: true
+      - key: MFA_ENABLED          # email code at sign-in. Off for now (needs an email provider with a verified sender)
+        value: "false"
+      # To turn MFA on later add: EMAIL_PROVIDER (brevo or resend), EMAIL_FROM, EMAIL_API_KEY, then set MFA_ENABLED to "true".
       - key: PANEL_CURRENCY
         value: USD
       - key: PROVIDER_BALANCE

@@ -50,6 +50,14 @@ Add a `Provider` subclass in `backend/app/providers.py` and register it as `(net
 3. When asked, enter temporary values for `ALLOWED_ORIGINS` and `VITE_API_URL`. After the first deploy, set:
    - `tesky-api` > Environment > `ALLOWED_ORIGINS` = the dashboard address
    - `tesky-dashboard` > Environment > `VITE_API_URL` = the API address, then redeploy the dashboard (it is read at build time)
-4. Read `PANEL_API_KEY`, `ADMIN_TOKEN` and `SUPERADMIN_TOKEN` from `tesky-api` > Environment.
+4. Read `PANEL_API_KEY` and `SETUP_CODE` from `tesky-api` > Environment, and add `EMAIL_PROVIDER`, `EMAIL_FROM` and `EMAIL_API_KEY` (see Sign-in below).
 5. Check: `curl.exe -X POST https://YOUR-API.onrender.com/api/v2 -d "key=YOUR_KEY" -d "action=balance"`
 6. PerfectPanel provider API URL: `https://YOUR-API.onrender.com/api/v2`
+
+Free plans: the API sleeps after 15 minutes idle (about a minute to wake) and the free database expires after 30 days. Use paid plans for real use.
+
+## Sign-in (accounts + email code)
+- Superadmin page: `/#/superadmin`. The first time, choose **Create account**. It needs the server's `SETUP_CODE`. After the first successful sign-in that option disappears.
+- Admin page: `/#/admin` (the default). Superadmins create admins under **Team and admins** and give them a temporary password. Admins must change it at the first sign-in.
+- Every sign-in: email + password, then a 6-digit code sent by email (valid 10 minutes, 5 tries). Five wrong passwords lock the account for 15 minutes.
+- Email: set `EMAIL_PROVIDER` (`brevo` or `resend`), `EMAIL_FROM` and `EMAIL_API_KEY`. Render's free plan blocks SMTP, so use a web API provider there. `console` only prints codes in the log (local testing).

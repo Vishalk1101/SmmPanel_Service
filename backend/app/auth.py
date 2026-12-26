@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, delete
-from .config import SETUP_CODE, SESSION_HOURS
+from .config import SETUP_CODE, SESSION_HOURS, MFA_ENABLED
 from .db import SessionLocal, User, Challenge, UserSession, now
 from .emailer import send_email
 from .security import hash_password, verify_password, DUMMY_HASH, sha256, new_token
@@ -71,7 +71,7 @@ def require_super(user: dict = Depends(current_user)) -> dict:
 def status():
     with SessionLocal() as s:
         done = s.scalar(select(func.count()).select_from(User).where(User.role == "superadmin", User.email_verified == True)) > 0  # noqa: E712
-    return {"needs_setup": not done}
+    return {"needs_setup": not done, "setup_code_set": bool(SETUP_CODE), "mfa_enabled": MFA_ENABLED}
 
 @router.post("/setup")
 def setup(body: SetupIn):
@@ -84,28 +84,39 @@ def setup(body: SetupIn):
             raise HTTPException(409, "A superadmin account already exists")
         s.execute(delete(User).where(User.role == "superadmin", User.email_verified == False))  # drop an earlier attempt (e.g. a mistyped email)  # noqa: E712
         if s.scalar(select(User).where(User.email == email)): raise HTTPException(409, "That email is already in use")
-        s.add(User(email=email, password_hash=hash_password(body.password), role="superadmin")); s.commit()
+        # without email codes there is no way to confirm the address, so the account counts as ready straight away
+        s.add(User(email=email, password_hash=hash_password(body.password), role="superadmin", email_verified=not MFA_ENABLED)); s.commit()
     return {"ok": True}
 
-# ---------- sign in: password, then emailed code ----------
+# ---------- sign in: password (then an emailed code, only when MFA_ENABLED) ----------
+def _open_session(s, u: User) -> dict:
+    """Signs the user in: stamps the login time and creates a session. The caller commits."""
+    u.last_login_at = now(); token = new_token()
+    s.add(UserSession(id=sha256(token), user_id=u.id, expires_at=now() + timedelta(hours=SESSION_HOURS)))
+    s.execute(delete(UserSession).where(UserSession.expires_at < now()))
+    return {"token": token, "user": user_out(u)}
+
 def _send_code(email: str, token: str, code: str):
     send_email(email, "Your Tesky sign-in code",
                f"Your sign-in code is {code}\n\nIt expires in {CODE_MINUTES} minutes. If you did not try to sign in, ignore this email and change your password.")
 
 @router.post("/login")
 def login(body: LoginIn):
-    email = body.email.strip().lower(); want = "superadmin" if body.portal == "superadmin" else "admin"
+    email = body.email.strip().lower(); allowed = {"superadmin"} if body.portal == "superadmin" else {"admin", "superadmin"}   # hierarchy: a superadmin may use the admin page, an admin may not use the superadmin page
     with SessionLocal() as s:
         u = s.scalar(select(User).where(User.email == email))
         if u and u.locked_until and aware(u.locked_until) > now(): raise HTTPException(429, "Too many failed attempts. Try again in a few minutes.")
         ok = verify_password(body.password, u.password_hash if u else DUMMY_HASH)
-        if not (u and ok and u.is_active and u.role == want):
+        if not (u and ok and u.is_active and u.role in allowed):
             if u and not ok:
                 u.failed_logins += 1
                 if u.failed_logins >= LOCK_AFTER: u.locked_until, u.failed_logins = now() + timedelta(minutes=LOCK_MINUTES), 0
                 s.commit()
             raise HTTPException(401, "Invalid email or password")   # same message for every reason
         u.failed_logins = 0
+        if not MFA_ENABLED:
+            out = _open_session(s, u); s.commit()
+            return {"mfa_required": False, **out}
         code, token = f"{secrets.randbelow(10**6):06d}", new_token()
         s.execute(delete(Challenge).where(Challenge.user_id == u.id))
         s.add(Challenge(id=sha256(token), user_id=u.id, code_hash=sha256(f"{token}:{code}"), expires_at=now() + timedelta(minutes=CODE_MINUTES)))
@@ -145,12 +156,9 @@ def verify(body: VerifyIn):
             raise HTTPException(400, "That code is not correct." + (f" {left} tries left." if left else " Sign in again."))
         u = s.get(User, ch.user_id)
         if not u or not u.is_active: raise HTTPException(401, "Invalid email or password")
-        s.delete(ch); u.email_verified = True; u.last_login_at = now()
-        token = new_token()
-        s.add(UserSession(id=sha256(token), user_id=u.id, expires_at=now() + timedelta(hours=SESSION_HOURS)))
-        s.execute(delete(UserSession).where(UserSession.expires_at < now()))
-        s.commit()
-        return {"token": token, "user": user_out(u)}
+        s.delete(ch); u.email_verified = True
+        out = _open_session(s, u); s.commit()
+        return out
 
 @router.get("/me")
 def me(user: dict = Depends(current_user)):
