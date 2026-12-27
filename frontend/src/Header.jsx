@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
+// Initials come from the account's email: "john.doe@x.com" -> JD, "vishalstudy1101@x.com" -> VI
+const initialsOf = (email = "") => {
+  const parts = email.split("@")[0].replace(/[0-9]/g, " ").split(/[._\-+\s]+/).filter(Boolean);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] || "?").slice(0, 2)).toUpperCase();
+};
+
 export default function Header({ theme, toggleTheme, user, onMenu, onLogout }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -10,7 +16,8 @@ export default function Header({ theme, toggleTheme, user, onMenu, onLogout }) {
     addEventListener("mousedown", away); addEventListener("keydown", esc);
     return () => { removeEventListener("mousedown", away); removeEventListener("keydown", esc); };
   }, [open]);
-  const initials = user ? (user.role === "superadmin" ? "SA" : "AD") : "";
+  const initials = user ? initialsOf(user.email) : "";
+  const isSuper = user?.role === "superadmin", roleLabel = isSuper ? "Superadmin" : "Admin";
   return (
     <header className="top">
       {user && <button className="burger" aria-label="Open menu" onClick={onMenu}>
@@ -26,10 +33,11 @@ export default function Header({ theme, toggleTheme, user, onMenu, onLogout }) {
         </button>
         {user && (
           <div className="profile" ref={ref}>
-            <button className="avatar" aria-haspopup="menu" aria-expanded={open} aria-label="Profile menu" onClick={() => setOpen(!open)}>{initials}</button>
+            <span className={"role-pill" + (isSuper ? " super" : "")}>{roleLabel}</span>
+            <button className="avatar" aria-haspopup="menu" aria-expanded={open} aria-label={`Profile menu for ${user.email}`} title={user.email} onClick={() => setOpen(!open)}>{initials}</button>
             {open && (
               <div className="menu" role="menu">
-                <div className="menu-head"><b>{user.role === "superadmin" ? "Super admin" : "Admin"}</b><small>{user.email}</small></div>
+                <div className="menu-head"><b>{roleLabel}</b><small>{user.email}</small></div>
                 {user.role === "superadmin" && <a role="menuitem" href="#/team" onClick={() => setOpen(false)}>Team and admins</a>}
                 <a role="menuitem" href="#/password" onClick={() => setOpen(false)}>Change password</a>
                 <button role="menuitem" onClick={() => { setOpen(false); onLogout(); }}>Log out</button>
