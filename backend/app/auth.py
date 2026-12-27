@@ -50,6 +50,8 @@ class NewAdminIn(BaseModel):
     email: str = Field(max_length=254)
 class ActiveIn(BaseModel):
     active: bool
+class RoleIn(BaseModel):
+    role: str
 
 # ---------- who is calling (used by every protected route) ----------
 def current_user(authorization: str = Header("")) -> dict:
@@ -218,3 +220,16 @@ def set_active(uid: int, body: ActiveIn, me_: dict = Depends(require_super)):
         u = _target(s, uid, me_["id"]); u.is_active = body.active
         if not body.active: s.execute(delete(UserSession).where(UserSession.user_id == u.id))
         s.commit(); return user_out(u)
+
+@router.post("/users/{uid}/role")
+def set_role(uid: int, body: RoleIn, me_: dict = Depends(require_super)):
+    """Promote an admin to superadmin, or move another superadmin back to admin. You cannot change your own role, and nobody
+    can change the owner (the first account), so the owner always remains a superadmin. The new role applies on the person's next request."""
+    if body.role not in ("admin", "superadmin"): raise HTTPException(400, "Role must be admin or superadmin")
+    with SessionLocal() as s:
+        u = s.get(User, uid)
+        if not u: raise HTTPException(404, "User not found")
+        if u.id == me_["id"]: raise HTTPException(400, "You cannot change your own role")
+        if u.id == s.scalar(select(func.min(User.id))): raise HTTPException(403, "The first superadmin (owner) account cannot be changed by others")
+        if body.role == "superadmin" and not u.is_active: raise HTTPException(400, "Enable the account before making it a superadmin")
+        u.role = body.role; s.commit(); return user_out(u)

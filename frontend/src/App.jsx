@@ -84,7 +84,7 @@ export default function App() {
             ? <ServicePage key={current.id} service={current} orders={orders.filter((o) => o.service_id === current.id)}
                 role={user.role} request={request} download={download} onCreate={createOrder} onTerminate={terminate} onConfigSaved={refresh} />
             : !err && <div className="notice"><h2>Service not found</h2><p>No service has the ID {route.id}. <a href="#/">Back to home</a></p></div>)}
-          {route.page === "team" && (user.role === "superadmin" ? <Team request={request} /> : <div className="notice bad">Only a superadmin can open this page.</div>)}
+          {route.page === "team" && (user.role === "superadmin" ? <Team request={request} me={user} /> : <div className="notice bad">Only a superadmin can open this page.</div>)}
           {route.page === "password" && <div className="page"><ChangePassword request={request} /></div>}
         </main>
       </div>
