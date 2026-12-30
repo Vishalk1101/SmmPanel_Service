@@ -22,6 +22,7 @@ export default function Team({ request, me }) {
     setBusy(true); setAskErr("");
     try {
       if (ask.kind === "reset") { const r = await request(`/auth/users/${ask.user.id}/reset-password`, jbody({})); setCreds({ email: r.user.email, pw: r.temp_password, what: "reset" }); }
+      else if (ask.kind === "delete") await request(`/auth/users/${ask.user.id}`, { method: "DELETE" });
       else if (ask.kind === "role") await request(`/auth/users/${ask.user.id}/role`, jbody({ role: ask.user.role === "admin" ? "superadmin" : "admin" }));
       else await request(`/auth/users/${ask.user.id}/active`, jbody({ active: !ask.user.is_active }));
       setAsk(null); await load();
@@ -33,13 +34,14 @@ export default function Team({ request, me }) {
     reset: { title: `Reset password for ${ask.user.email}?`, ok: "Reset password", danger: true, text: "They are signed out everywhere and must use a new temporary password." },
     toggle: { title: `${ask.user.is_active ? "Disable" : "Enable"} ${ask.user.email}?`, ok: ask.user.is_active ? "Disable account" : "Enable account", danger: ask.user.is_active,
       text: ask.user.is_active ? "They are signed out and cannot sign in until you enable the account again." : "They will be able to sign in again." },
+    delete: { title: `Delete ${ask.user.email}?`, ok: "Delete admin", danger: true, text: "This permanently removes the account and signs them out. Orders are not affected. To block access but keep the account, use Disable instead." },
     role: ask.user.role === "admin"
       ? { title: `Make ${ask.user.email} a superadmin?`, ok: "Make superadmin", danger: false, text: "A superadmin can open Configuration, add and disable admins, and make other superadmins. Only do this for someone you fully trust." }
       : { title: `Make ${ask.user.email} an admin?`, ok: "Make admin", danger: false, text: "They lose Configuration and Team access straight away and keep normal admin access." },
   }[ask.kind]);
   return (
     <div className="page">
-      <header className="ph"><div><p className="crumb">SuperAdmin</p><h1>Team and admins</h1></div></header>
+      <header className="ph"><div><p className="crumb">Superadmin</p><h1>Team and admins</h1></div></header>
       <form className="card form team-new" onSubmit={create}>
         <h3>Add an admin</h3>
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required /></label>
@@ -64,7 +66,8 @@ export default function Team({ request, me }) {
               <td>{u.last_login_at ? fmtFullIST(u.last_login_at) : "-"}</td>
               <td>{u.id === me.id ? <span className="muted">You</span> : u.id === ownerId ? <span className="muted">Owner</span> : <>
                 {u.role === "admin" && <><button className="ghost" onClick={() => setAsk({ kind: "reset", user: u })}>Reset password</button>{" "}
-                  <button className="ghost" onClick={() => setAsk({ kind: "toggle", user: u })}>{u.is_active ? "Disable" : "Enable"}</button>{" "}</>}
+                  <button className="ghost" onClick={() => setAsk({ kind: "toggle", user: u })}>{u.is_active ? "Disable" : "Enable"}</button>{" "}
+                  <button className="ghost" onClick={() => setAsk({ kind: "delete", user: u })}>Delete</button>{" "}</>}
                 <button className="ghost" onClick={() => setAsk({ kind: "role", user: u })}>{u.role === "admin" ? "Make superadmin" : "Make admin"}</button></>}</td>
             </tr>))}</tbody></table>
       </div>

@@ -233,3 +233,14 @@ def set_role(uid: int, body: RoleIn, me_: dict = Depends(require_super)):
         if u.id == s.scalar(select(func.min(User.id))): raise HTTPException(403, "The first superadmin (owner) account cannot be changed by others")
         if body.role == "superadmin" and not u.is_active: raise HTTPException(400, "Enable the account before making it a superadmin")
         u.role = body.role; s.commit(); return user_out(u)
+
+@router.delete("/users/{uid}")
+def delete_admin(uid: int, me_: dict = Depends(require_super)):
+    """Permanently removes another admin and signs them out. Only admins can be deleted (a superadmin must be made an admin first;
+    the owner and yourself are protected). To block access but keep the account, use Disable instead."""
+    with SessionLocal() as s:
+        u = _target(s, uid, me_["id"])
+        s.execute(delete(UserSession).where(UserSession.user_id == u.id))
+        s.execute(delete(Challenge).where(Challenge.user_id == u.id))
+        s.delete(u); s.commit()
+    return {"ok": True}
